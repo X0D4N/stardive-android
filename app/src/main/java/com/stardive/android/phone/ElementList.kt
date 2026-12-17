@@ -58,8 +58,13 @@ object ElementList {
             val width = right - maxOf(x, 0.0)
             val height = bottom - maxOf(y, 0.0)
             val visible = Bounds(maxOf(x, 0.0), maxOf(y, 0.0), maxOf(0.0, width), maxOf(0.0, height))
-            val kind = kindOf(node)
-            val rawLabel = oneLine(labelOf(node))
+            // A clickable row that carries no text of its own (Android's settings rows, list
+            // items) takes its label from what is inside it, and is listed as the control it is.
+            // The iOS element list does the same: a cell is listed, and the text inside it is not.
+            val ownLabel = oneLine(labelOf(node))
+            val rawLabel = if (ownLabel.isEmpty() && node.isClickable) aggregateLabel(node) else ownLabel
+            var kind = kindOf(node)
+            if (kind == null && node.isClickable && rawLabel.isNotEmpty()) kind = "Button"
             val identifier = node.viewIdResourceName?.substringAfterLast('/') ?: ""
             var listedLabel: String? = null
 
@@ -100,6 +105,29 @@ object ElementList {
             val child = node.getChild(index) ?: continue
             walk(child, depth + 1, screenWidth, screenHeight, density, listed, ancestors)
         }
+    }
+
+    /**
+     * The text inside a clickable container, joined with commas: Android's settings rows are a
+     * clickable LinearLayout holding a title and a summary, and the model needs the row, not the
+     * two pieces of text.
+     */
+    private fun aggregateLabel(node: AccessibilityNodeInfo): String {
+        val parts = mutableListOf<String>()
+        fun collect(current: AccessibilityNodeInfo, depth: Int) {
+            if (parts.size >= 4) return
+            val text = current.text?.toString()?.takeIf { it.isNotBlank() }
+                ?: current.contentDescription?.toString()?.takeIf { it.isNotBlank() }
+            if (text != null) {
+                val line = oneLine(text)
+                if (line.isNotEmpty() && !parts.contains(line)) parts += line
+            }
+            if (depth < 2) for (index in 0 until current.childCount) {
+                current.getChild(index)?.let { collect(it, depth + 1) }
+            }
+        }
+        collect(node, 0)
+        return parts.joinToString(", ")
     }
 
     /** The kind a model sees, or null for a container that is not worth listing. */
