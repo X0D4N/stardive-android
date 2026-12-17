@@ -21,11 +21,13 @@ adb exec-out screencap -p > artifacts/app.png
 adb shell uiautomator dump /sdcard/app.xml > /dev/null 2>&1
 adb pull /sdcard/app.xml artifacts/app-tree.xml || true
 
-# The instrumented test reads the screen through the accessibility service and taps a listed
-# element, with a scripted model, so no key is needed.
-adb shell settings put secure enabled_accessibility_services \
-  com.stardive.android/com.stardive.android.phone.StardiveAccessibilityService
-./gradlew --no-daemon connectedDebugAndroidTest || TEST_STATUS=$?
+# The app's own self-test, run inside the app's process so it can see the accessibility service.
+# It reads the screen, taps a listed element and runs the loop with a scripted model: no key.
+adb shell am broadcast -a com.stardive.android.SELFTEST -n com.stardive.android/.SelfTestReceiver
+sleep 25
+adb shell run-as com.stardive.android cat files/selftest.txt > artifacts/selftest.txt 2>&1 || true
+cat artifacts/selftest.txt
+grep -q "RESULT PASS" artifacts/selftest.txt || TEST_STATUS=1
 
 adb exec-out screencap -p > artifacts/after-test.png
 adb shell uiautomator dump /sdcard/after.xml > /dev/null 2>&1
