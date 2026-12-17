@@ -131,6 +131,24 @@ class SelfTestReceiver : BroadcastReceiver() {
         record("the loop showed the answer", statuses.any { it.phase == AgentPhase.acting && it.detail == "self test" }, "")
         lines += "  statuses: " + statuses.joinToString(" | ") { "${it.phase}:${it.label}" }
         loop.shutdown()
+
+        // 4. Another app: `open` resolves a name to a package, and a system screen is read.
+        val here = phone.observe(includeImage = false)
+        try {
+            phone.perform(Action.Open("Settings"), here)
+            Thread.sleep(1_500)
+            val settings = phone.observe(includeImage = false)
+            record("open \"Settings\" brought it to the front", settings.appBundleId.contains("settings"), settings.appBundleId)
+            record("a system screen lists its elements", settings.elements.size >= 8, "${settings.elements.size} elements")
+            record("a system screen has clickable controls", settings.elements.count { it.kind == "Button" } >= 3, "${settings.elements.count { it.kind == "Button" }} buttons")
+            lines += "  settings elements:"
+            settings.elements.take(20).forEach {
+                lines += "    ${it.index} ${it.kind} \"${it.label}\" at ${it.centerX.toInt()},${it.centerY.toInt()}"
+            }
+        } catch (error: Throwable) {
+            record("open \"Settings\"", false, error.toString())
+        }
+        service.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)
     }
 
     private companion object {
