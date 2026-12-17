@@ -14,3 +14,11 @@ __pycache__/
 
 # Per-developer settings
 tools/dev-keys.local.sh
+
+# Android build output
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+app/build/

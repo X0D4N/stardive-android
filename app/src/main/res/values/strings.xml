@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Stardive</string>
+    <string name="accessibility_label">Stardive</string>
+    <string name="accessibility_description">Lets Stardive read the screen and tap, type and swipe for you, when you ask it to.</string>
+    <string name="notification_channel">Session</string>
+    <string name="notification_title">Stardive</string>
+</resources>

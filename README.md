@@ -1,3 +1,26 @@
+# Stardive for Android
+
+<p align="center">
+  <strong>Tell your Android phone what to do, and watch it happen.</strong>
+</p>
+
+This is the Android port of Stardive: the same voice agent, the same action-line protocol, the
+same prompts, the same model calls and the same risk gate as the iOS app, running on Android in
+Kotlin. The iOS sources are kept in this repository unchanged as the reference; see
+[`PORTING.md`](PORTING.md) for what maps to what and what differs.
+
+```sh
+export ANDROID_HOME=/path/to/android-sdk   # platform 35 and build-tools 35
+./gradlew assembleDebug
+adb install app/build/outputs/apk/debug/app-debug.apk
+```
+
+Open the app, add an OpenRouter key (or Cerebras and GMI Cloud) and a Soniox key under **API
+keys**, turn Stardive on under **Accessibility**, allow overlays, then tap **Talk**, leave the app
+and speak. Android 11 or newer.
+
+---
+
 # Stardive
 
 <p align="center">
