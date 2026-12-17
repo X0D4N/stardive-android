@@ -1,6 +1,7 @@
 package com.stardive.android
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.stardive.android.agentloop.AgentClock
 import com.stardive.android.agentloop.AgentLoop
 import com.stardive.android.agentloop.AgentLoopConfig
@@ -42,7 +43,22 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class AccessibilityLoopTest {
 
+    /**
+     * Turns the service on from inside the test. Installing the app resets the setting, so it
+     * cannot be left to a step before the test run; the instrumentation runs as the shell user
+     * and may set it itself.
+     */
+    private fun enableService() {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        automation.executeShellCommand(
+            "settings put secure enabled_accessibility_services " +
+                "com.stardive.android/com.stardive.android.phone.StardiveAccessibilityService",
+        ).close()
+        automation.executeShellCommand("settings put secure accessibility_enabled 1").close()
+    }
+
     private fun service(): StardiveAccessibilityService {
+        enableService()
         val deadline = System.currentTimeMillis() + 20_000
         while (System.currentTimeMillis() < deadline) {
             StardiveAccessibilityService.instance?.let { return it }
