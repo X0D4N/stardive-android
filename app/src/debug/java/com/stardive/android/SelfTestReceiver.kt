@@ -210,7 +210,14 @@ class SelfTestReceiver : BroadcastReceiver() {
             "threw ${error.javaClass.simpleName}"
         }
         val live = StardiveAccessibilityService.instance
-        return "windows=$windows root=$root sameInstance=${live === service} live=${live != null}"
+        val detail = try {
+            service.windows?.joinToString("; ") { window ->
+                "${window.type}:${window.root?.packageName ?: "-"}:${if (window.isActive) "active" else "idle"}"
+            } ?: "null"
+        } catch (error: Throwable) {
+            "threw ${error.javaClass.simpleName}"
+        }
+        return "windows=$windows root=$root sameInstance=${live === service} live=${live != null} [$detail]"
     }
 
     /** The screenshot must be the same size in pixels as the screen is in points, one to one. */
