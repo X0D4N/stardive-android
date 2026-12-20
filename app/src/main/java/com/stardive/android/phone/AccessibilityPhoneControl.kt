@@ -44,11 +44,20 @@ class AccessibilityPhoneControl(private val service: StardiveAccessibilityServic
     private val metrics: android.util.DisplayMetrics get() = service.resources.displayMetrics
 
     override suspend fun observe(includeImage: Boolean): Observation {
-        val root = service.rootInActiveWindow ?: throw PhoneError("no window is in front")
+        // A window that is mid-transition, or a permission dialog still animating in, has no root
+        // for a moment. Waiting it out is the difference between a wrong answer and a right one.
+        var root = service.rootInActiveWindow
+        var waited = 0L
+        while (root == null && waited < ROOT_WAIT_MS) {
+            delay(ROOT_POLL_MS)
+            waited += ROOT_POLL_MS
+            root = service.rootInActiveWindow
+        }
+        if (root == null) throw PhoneError("no window is in front")
         val width = metrics.widthPixels / density.toDouble()
         val height = metrics.heightPixels / density.toDouble()
         val elements = try {
-            ElementList.elements(root, width, height, density)
+            ElementList.elements(root!!, width, height, density)
         } catch (stale: IllegalStateException) {
             throw PhoneError("the screen changed while it was being read")
         }
@@ -285,5 +294,7 @@ class AccessibilityPhoneControl(private val service: StardiveAccessibilityServic
         const val SWIPE_MS = 240L
         const val OPEN_TIMEOUT_MS = 3000L
         const val MAX_STROKES = 10
+        const val ROOT_WAIT_MS = 1_500L
+        const val ROOT_POLL_MS = 100L
     }
 }
