@@ -249,12 +249,16 @@ class AccessibilityPhoneControl(private val service: StardiveAccessibilityServic
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
         service.startActivity(launch)
         // `open` returns once the app is in front and has drawn its first screen, as iOS's did.
+        // Being in front is not the same thing: until the app's window has a node tree there is
+        // only a starting window, and a look at it finds nothing. On a slow device that gap is
+        // seconds, so this waits for the tree rather than for the task.
         val packageName = match.activityInfo.packageName
         val deadline = System.currentTimeMillis() + OPEN_TIMEOUT_MS
         while (System.currentTimeMillis() < deadline) {
-            delay(60)
-            if (service.rootInActiveWindow?.packageName?.toString() == packageName) {
-                delay(120)
+            delay(80)
+            val root = activeRoot()
+            if (root?.packageName?.toString() == packageName) {
+                delay(150)
                 return
             }
         }
@@ -323,9 +327,9 @@ class AccessibilityPhoneControl(private val service: StardiveAccessibilityServic
     private companion object {
         const val TAP_MS = 60L
         const val SWIPE_MS = 240L
-        const val OPEN_TIMEOUT_MS = 3000L
+        const val OPEN_TIMEOUT_MS = 6000L
         const val MAX_STROKES = 10
-        const val ROOT_WAIT_MS = 1_500L
+        const val ROOT_WAIT_MS = 3_000L
         const val ROOT_POLL_MS = 100L
     }
 }
