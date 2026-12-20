@@ -14,6 +14,11 @@ adb shell pm grant com.stardive.android android.permission.RECORD_AUDIO || true
 adb shell appops set com.stardive.android SYSTEM_ALERT_WINDOW allow || true
 sleep 2
 
+# The screen must stay on: a sleeping emulator has no window in front and nothing to read.
+adb shell svc power stayon true || true
+adb shell settings put system screen_off_timeout 1800000 || true
+adb shell wm dismiss-keyguard || true
+
 adb shell dumpsys accessibility > artifacts/accessibility.txt
 adb shell am start -n com.stardive.android/.app.MainActivity
 sleep 4

@@ -132,13 +132,23 @@ class SelfTestReceiver : BroadcastReceiver() {
         lines += "  statuses: " + statuses.joinToString(" | ") { "${it.phase}:${it.label}" }
         loop.shutdown()
 
-        // 4. A sweep of real apps: what each screen looks like to the model, and how long it
-        // takes to read, plus one tap that must change the screen it lands on.
-        for (app in listOf("Settings", "Calculator", "Contacts", "Clock", "Messages", "Files")) {
+        // 4. A sweep of the apps this phone actually has: what each screen looks like to the
+        // model, and how long it takes to read. The list comes from the launcher, so the sweep
+        // follows the device instead of assuming apps a bare system image may not carry.
+        val manager = service.packageManager
+        val launcher = android.content.Intent(android.content.Intent.ACTION_MAIN)
+            .addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+        val installed = manager.queryIntentActivities(launcher, 0)
+            .map { it.activityInfo.packageName to it.loadLabel(manager).toString() }
+            .filter { it.first != service.packageName }
+            .distinctBy { it.first }
+        record("apps to sweep", installed.isNotEmpty(), installed.joinToString { "${it.second} (${it.first})" })
+
+        for ((packageName, label) in installed.take(6)) {
             try {
                 val before = phone.observe(includeImage = false)
                 val openBegan = System.currentTimeMillis()
-                phone.perform(Action.Open(app), before)
+                phone.perform(Action.Open(packageName), before)
                 val openMs = System.currentTimeMillis() - openBegan
                 Thread.sleep(1_200)
 
@@ -148,38 +158,40 @@ class SelfTestReceiver : BroadcastReceiver() {
                 val buttons = seen.elements.count { it.kind == "Button" }
                 val keys = seen.elements.count { it.kind == "Key" }
                 record(
-                    "$app: opened and read",
+                    "$label: opened and read",
                     seen.elements.isNotEmpty() && seen.jpeg != null,
                     "${seen.appBundleId}, ${seen.elements.size} elements ($buttons buttons, $keys keys), " +
                         "open ${openMs} ms, look ${observeMs} ms, ${(seen.jpeg?.size ?: 0) / 1024} KB",
                 )
-                if (app == "Settings") checkScreenshotScale(seen, record)
-                lines += "  $app elements:"
+                if (label == "Settings") checkScreenshotScale(seen, record)
+                lines += "  $label elements:"
                 seen.elements.take(10).forEach {
                     lines += "    ${it.index} ${it.kind} \"${it.label}\" at ${it.centerX.toInt()},${it.centerY.toInt()}"
                 }
 
-                // A tap that must change the screen: the calculator's 7 key.
-                if (app == "Calculator") {
-                    val seven = seen.elements.firstOrNull { it.label.trim() == "7" || it.identifier.contains("digit_7") }
-                    if (seven != null) {
+                // One tap that must change the screen: a settings row, which is safe to press.
+                if (label == "Settings") {
+                    val row = seen.elements.firstOrNull { it.kind == "Button" && it.label.startsWith("Battery") }
+                    if (row != null) {
                         val labelsBefore = seen.elements.map { it.label }
                         val tapBegan = System.currentTimeMillis()
-                        phone.perform(Action.Tap(seven.index), seen)
+                        phone.perform(Action.Tap(row.index), seen)
                         val tapMs = System.currentTimeMillis() - tapBegan
-                        Thread.sleep(600)
+                        Thread.sleep(900)
                         val after = phone.observe(includeImage = false)
                         record(
-                            "Calculator: the 7 key changed the screen",
-                            after.elements.map { it.label } != labelsBefore,
-                            "tap ${tapMs} ms, now: " + after.elements.joinToString(" | ") { it.label },
+                            "a tap on a listed row opened it",
+                            after.elements.map { it.label } != labelsBefore && after.appBundleId.contains("settings"),
+                            "tap ${tapMs} ms, then " + after.elements.take(6).joinToString(" | ") { it.label },
                         )
+                        service.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+                        Thread.sleep(600)
                     } else {
-                        record("Calculator: a 7 key is listed", false, "no key labelled 7 on the screen")
+                        record("a settings row is listed to tap", false, "no Battery row on the screen")
                     }
                 }
             } catch (error: Throwable) {
-                record("$app: opened and read", false, "not available: ${error.message}")
+                record("$label: opened and read", false, "not available: ${error.message}")
             }
         }
         service.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)
