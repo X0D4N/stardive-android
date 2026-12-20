@@ -123,7 +123,11 @@ object ElementList {
                 if (line.isNotEmpty() && !parts.contains(line)) parts += line
             }
             if (depth < 2) for (index in 0 until current.childCount) {
-                current.getChild(index)?.let { collect(it, depth + 1) }
+                val child = current.getChild(index) ?: continue
+                // A child that is itself a control is its own element: folding it into the row
+                // would invent a button that presses three things.
+                if (child.isClickable) continue
+                collect(child, depth + 1)
             }
         }
         collect(node, 0)
@@ -177,8 +181,14 @@ object ElementList {
     }
 
     /** Whether `text` is all of `label` or a run of its comma-separated parts. */
-    private fun says(text: String, label: String): Boolean =
-        text == label || label.startsWith("$text, ") || label.endsWith(", $text") || label.contains(", $text, ")
+    private fun says(text: String, label: String): Boolean {
+        // Case is not meaning here: a control's description is often "Alarm" while the text inside
+        // it reads "ALARM", and listing both tells the model there are two things.
+        val lowerText = text.lowercase()
+        val lowerLabel = label.lowercase()
+        return lowerText == lowerLabel || lowerLabel.startsWith("$lowerText, ") ||
+            lowerLabel.endsWith(", $lowerText") || lowerLabel.contains(", $lowerText, ")
+    }
 
     private fun oneLine(text: String): String {
         if (!text.contains('\n')) return text
