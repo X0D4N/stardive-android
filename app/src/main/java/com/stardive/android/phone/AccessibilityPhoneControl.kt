@@ -46,12 +46,12 @@ class AccessibilityPhoneControl(private val service: StardiveAccessibilityServic
     override suspend fun observe(includeImage: Boolean): Observation {
         // A window that is mid-transition, or a permission dialog still animating in, has no root
         // for a moment. Waiting it out is the difference between a wrong answer and a right one.
-        var root = service.rootInActiveWindow
+        var root = activeRoot()
         var waited = 0L
         while (root == null && waited < ROOT_WAIT_MS) {
             delay(ROOT_POLL_MS)
             waited += ROOT_POLL_MS
-            root = service.rootInActiveWindow
+            root = activeRoot()
         }
         if (root == null) throw PhoneError("no window is in front")
         val width = metrics.widthPixels / density.toDouble()
@@ -70,6 +70,26 @@ class AccessibilityPhoneControl(private val service: StardiveAccessibilityServic
             appBundleId = root.packageName?.toString() ?: "",
             keyboardVisible = keyboardVisible(),
         )
+    }
+
+    /**
+     * The window the user is looking at.
+     *
+     * `rootInActiveWindow` is null whenever the focused window has no accessibility root: while a
+     * dialog animates in, and for some system dialogs entirely. The window list still has it, so
+     * the active application window is used next, then any window.
+     */
+    private fun activeRoot(): AccessibilityNodeInfo? {
+        service.rootInActiveWindow?.let { return it }
+        val windows = try {
+            service.windows
+        } catch (error: Exception) {
+            null
+        } ?: return null
+        val active = windows.firstOrNull { it.isActive && it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+            ?: windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+            ?: windows.firstOrNull { it.isActive }
+        return active?.root
     }
 
     override suspend fun perform(action: Action, decidedFrom: Observation) {
