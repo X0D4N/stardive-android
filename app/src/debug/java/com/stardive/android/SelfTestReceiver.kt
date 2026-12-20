@@ -146,9 +146,15 @@ class SelfTestReceiver : BroadcastReceiver() {
 
         for ((packageName, label) in installed.take(6)) {
             try {
-                val before = phone.observe(includeImage = false)
+                // Go home first, so a window left behind by the previous app cannot stop the next
+                // one from being opened. Opening needs a look only for the screen's size.
+                service.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)
+                Thread.sleep(500)
                 val openBegan = System.currentTimeMillis()
-                phone.perform(Action.Open(packageName), before)
+                phone.perform(
+                    Action.Open(packageName),
+                    com.stardive.android.protocol.Observation(null, 411.0, 817.0, emptyList()),
+                )
                 val openMs = System.currentTimeMillis() - openBegan
                 Thread.sleep(1_200)
 
