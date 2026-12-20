@@ -191,10 +191,26 @@ class SelfTestReceiver : BroadcastReceiver() {
                     }
                 }
             } catch (error: Throwable) {
-                record("$label: opened and read", false, "not available: ${error.message}")
+                record("$label: opened and read", false, "not available: ${error.message} [${diagnose(service)}]")
             }
         }
         service.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)
+    }
+
+    /** What the service can see at this moment, for a failure that says it can see nothing. */
+    private fun diagnose(service: StardiveAccessibilityService): String {
+        val windows = try {
+            service.windows?.size?.toString() ?: "null"
+        } catch (error: Throwable) {
+            "threw ${error.javaClass.simpleName}"
+        }
+        val root = try {
+            (service.rootInActiveWindow != null).toString()
+        } catch (error: Throwable) {
+            "threw ${error.javaClass.simpleName}"
+        }
+        val live = StardiveAccessibilityService.instance
+        return "windows=$windows root=$root sameInstance=${live === service} live=${live != null}"
     }
 
     /** The screenshot must be the same size in pixels as the screen is in points, one to one. */

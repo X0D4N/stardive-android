@@ -80,6 +80,7 @@ class AccessibilityPhoneControl(private val service: StardiveAccessibilityServic
      * the active application window is used next, then any window.
      */
     private fun activeRoot(): AccessibilityNodeInfo? {
+        val service = liveService()
         service.rootInActiveWindow?.let { return it }
         val windows = try {
             service.windows
@@ -261,12 +262,22 @@ class AccessibilityPhoneControl(private val service: StardiveAccessibilityServic
 
     // MARK: - Screen
 
-    private fun keyboardVisible(): Boolean = service.windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+    private fun keyboardVisible(): Boolean = try {
+        liveService().windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+    } catch (error: Exception) {
+        false
+    }
+
+    /**
+     * The connected service. Android can drop and rebind an accessibility service; when it does,
+     * the object the app was built with is dead, and the static holds the live one.
+     */
+    private fun liveService(): StardiveAccessibilityService = StardiveAccessibilityService.instance ?: service
 
     private suspend fun screenshot(widthPoints: Double, heightPoints: Double): ByteArray? =
         suspendCancellableCoroutine { continuation ->
             try {
-                service.takeScreenshot(
+                liveService().takeScreenshot(
                     Display.DEFAULT_DISPLAY,
                     service.mainExecutor,
                     object : AccessibilityService.TakeScreenshotCallback {
