@@ -24,8 +24,12 @@ adb pull /sdcard/app.xml artifacts/app-tree.xml || true
 # The app's own self-test, run inside the app's process so it can see the accessibility service.
 # It reads the screen, taps a listed element and runs the loop with a scripted model: no key.
 adb shell am broadcast -a com.stardive.android.SELFTEST -n com.stardive.android/.SelfTestReceiver
-sleep 35
-adb shell run-as com.stardive.android cat files/selftest.txt > artifacts/selftest.txt 2>&1 || true
+# The self-test walks several apps, so wait for its result rather than guessing a duration.
+for i in $(seq 1 30); do
+  sleep 5
+  adb shell run-as com.stardive.android cat files/selftest.txt > artifacts/selftest.txt 2>/dev/null || true
+  grep -q "^RESULT " artifacts/selftest.txt && break
+done
 cat artifacts/selftest.txt
 grep -q "RESULT PASS" artifacts/selftest.txt || TEST_STATUS=1
 

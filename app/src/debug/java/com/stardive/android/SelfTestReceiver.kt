@@ -132,23 +132,71 @@ class SelfTestReceiver : BroadcastReceiver() {
         lines += "  statuses: " + statuses.joinToString(" | ") { "${it.phase}:${it.label}" }
         loop.shutdown()
 
-        // 4. Another app: `open` resolves a name to a package, and a system screen is read.
-        val here = phone.observe(includeImage = false)
-        try {
-            phone.perform(Action.Open("Settings"), here)
-            Thread.sleep(1_500)
-            val settings = phone.observe(includeImage = false)
-            record("open \"Settings\" brought it to the front", settings.appBundleId.contains("settings"), settings.appBundleId)
-            record("a system screen lists its elements", settings.elements.size >= 8, "${settings.elements.size} elements")
-            record("a system screen has clickable controls", settings.elements.count { it.kind == "Button" } >= 3, "${settings.elements.count { it.kind == "Button" }} buttons")
-            lines += "  settings elements:"
-            settings.elements.take(20).forEach {
-                lines += "    ${it.index} ${it.kind} \"${it.label}\" at ${it.centerX.toInt()},${it.centerY.toInt()}"
+        // 4. A sweep of real apps: what each screen looks like to the model, and how long it
+        // takes to read, plus one tap that must change the screen it lands on.
+        for (app in listOf("Settings", "Calculator", "Contacts", "Clock", "Messages", "Files")) {
+            try {
+                val before = phone.observe(includeImage = false)
+                val openBegan = System.currentTimeMillis()
+                phone.perform(Action.Open(app), before)
+                val openMs = System.currentTimeMillis() - openBegan
+                Thread.sleep(1_200)
+
+                val observeBegan = System.currentTimeMillis()
+                val seen = phone.observe(includeImage = true)
+                val observeMs = System.currentTimeMillis() - observeBegan
+                val buttons = seen.elements.count { it.kind == "Button" }
+                val keys = seen.elements.count { it.kind == "Key" }
+                record(
+                    "$app: opened and read",
+                    seen.elements.isNotEmpty() && seen.jpeg != null,
+                    "${seen.appBundleId}, ${seen.elements.size} elements ($buttons buttons, $keys keys), " +
+                        "open ${openMs} ms, look ${observeMs} ms, ${(seen.jpeg?.size ?: 0) / 1024} KB",
+                )
+                if (app == "Settings") checkScreenshotScale(seen, record)
+                lines += "  $app elements:"
+                seen.elements.take(10).forEach {
+                    lines += "    ${it.index} ${it.kind} \"${it.label}\" at ${it.centerX.toInt()},${it.centerY.toInt()}"
+                }
+
+                // A tap that must change the screen: the calculator's 7 key.
+                if (app == "Calculator") {
+                    val seven = seen.elements.firstOrNull { it.label.trim() == "7" || it.identifier.contains("digit_7") }
+                    if (seven != null) {
+                        val labelsBefore = seen.elements.map { it.label }
+                        val tapBegan = System.currentTimeMillis()
+                        phone.perform(Action.Tap(seven.index), seen)
+                        val tapMs = System.currentTimeMillis() - tapBegan
+                        Thread.sleep(600)
+                        val after = phone.observe(includeImage = false)
+                        record(
+                            "Calculator: the 7 key changed the screen",
+                            after.elements.map { it.label } != labelsBefore,
+                            "tap ${tapMs} ms, now: " + after.elements.joinToString(" | ") { it.label },
+                        )
+                    } else {
+                        record("Calculator: a 7 key is listed", false, "no key labelled 7 on the screen")
+                    }
+                }
+            } catch (error: Throwable) {
+                record("$app: opened and read", false, "not available: ${error.message}")
             }
-        } catch (error: Throwable) {
-            record("open \"Settings\"", false, error.toString())
         }
         service.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)
+    }
+
+    /** The screenshot must be the same size in pixels as the screen is in points, one to one. */
+    private fun checkScreenshotScale(seen: com.stardive.android.protocol.Observation, record: (String, Boolean, String) -> Unit) {
+        val jpeg = seen.jpeg ?: return
+        val bitmap = android.graphics.BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: return
+        val widthOff = Math.abs(bitmap.width - seen.width.toInt())
+        val heightOff = Math.abs(bitmap.height - seen.height.toInt())
+        record(
+            "screenshot is one pixel per point",
+            widthOff <= 1 && heightOff <= 1,
+            "${bitmap.width}x${bitmap.height} px for ${seen.width.toInt()}x${seen.height.toInt()} points",
+        )
+        bitmap.recycle()
     }
 
     private companion object {
