@@ -18,6 +18,14 @@ sleep 2
 adb shell svc power stayon true || true
 adb shell settings put system screen_off_timeout 1800000 || true
 adb shell wm dismiss-keyguard || true
+# The sweep opens system apps that ask for permissions on first launch; a runtime permission
+# dialog has no accessibility root, so grant them up front.
+for permission in READ_CONTACTS WRITE_CONTACTS READ_CALENDAR READ_EXTERNAL_STORAGE READ_MEDIA_IMAGES CALL_PHONE READ_PHONE_STATE; do
+  adb shell pm grant com.android.contacts android.permission.$permission 2>/dev/null || true
+  adb shell pm grant com.android.dialer android.permission.$permission 2>/dev/null || true
+  adb shell pm grant com.android.gallery3d android.permission.$permission 2>/dev/null || true
+  adb shell pm grant com.android.calendar android.permission.$permission 2>/dev/null || true
+done
 
 adb shell dumpsys accessibility > artifacts/accessibility.txt
 adb shell am start -n com.stardive.android/.app.MainActivity

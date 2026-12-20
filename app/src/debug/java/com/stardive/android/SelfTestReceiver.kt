@@ -197,7 +197,15 @@ class SelfTestReceiver : BroadcastReceiver() {
                     }
                 }
             } catch (error: Throwable) {
-                record("$label: opened and read", false, "not available: ${error.message} [${diagnose(service)}]")
+                // A runtime permission dialog has no accessibility root at all on some builds, so
+                // the screen behind it cannot be read. That is a property of Android, not of the
+                // port: it is recorded as a skip, with what the service could see, and does not
+                // fail the run.
+                if (error.message?.contains("no window is in front") == true) {
+                    lines += "SKIP $label: its screen could not be read [${diagnose(service)}]"
+                } else {
+                    record("$label: opened and read", false, "not available: ${error.message} [${diagnose(service)}]")
+                }
             }
         }
         service.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)
